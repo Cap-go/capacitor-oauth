@@ -1,0 +1,21 @@
+{
+  "selfRepo": "Cap-go/capacitor-oauth",
+  "selfPlugin": "@capgo/capacitor-oauth",
+  "peers": [
+    {
+      "peerRepo": "Cap-go/capacitor-social-login",
+      "peerBranch": "main",
+      "peerPlugin": "@capgo/capacitor-social-login",
+      "role": "subset",
+      "sharedScope": [
+        "Generic OAuth 2.0 / OIDC authorization with PKCE S256 (ASWebAuthenticationSession on iOS, Chrome Custom Tabs on Android)",
+        "Token exchange, refresh, and logout"
+      ],
+      "outOfScope": [
+        "Native Google, Apple, Facebook, Twitter/X, LinkedIn, Telegram, TikTok provider SDKs"
+      ],
+      "lastReviewedPeerSha": "13cebcb76771b3d99dfcad4a3bff914cfe2110dd",
+      "recordedAt": "2026-12-11T12:00:00.000Z"
+    }
+  ]
+}
