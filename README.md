@@ -293,8 +293,6 @@ Key option mappings:
 - `ios.customScheme` / `android.customScheme` / `web.redirectUrl` -> unified `redirectUrl`
 - `discoveryUrl` is now natively supported across iOS, Android, and Web.
 
-## API
-
 <!-- capgo-related-plugins:start -->
 ## Related Capgo Plugins
 
@@ -310,6 +308,8 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 - [`@capgo/capacitor-firebase`](https://github.com/Cap-go/capacitor-firebase) ([docs](https://capgo.app/docs/plugins/firebase-app/)) — Generic OAuth 2.0 / OIDC PKCE login without Firebase Auth. Use for Okta/Auth0/Entra ID/Keycloak/Cognito without Firebase.
 
 <!-- capgo-related-plugins:end -->
+
+## API
 
 <docgen-index>
 
