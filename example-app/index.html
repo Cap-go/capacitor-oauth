@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <title>@capgo/capacitor-oauth</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>@capgo/capacitor-oauth</h1>
+      <p class="lead">Generic OAuth 2.0 &amp; OpenID Connect (OIDC) with PKCE (S256).</p>
+
+      <label for="discovery-url">OIDC Discovery URL</label>
+      <input
+        id="discovery-url"
+        type="url"
+        value="https://demo.duendesoftware.com/.well-known/openid-configuration"
+      />
+
+      <label for="client-id">Client ID</label>
+      <input id="client-id" type="text" value="interactive.public" />
+
+      <label for="redirect-url">Redirect URL</label>
+      <input id="redirect-url" type="text" value="app.capgo.oauth://callback" />
+
+      <label for="scope">Scope</label>
+      <input id="scope" type="text" value="openid profile email offline_access" />
+
+      <div class="actions">
+        <button id="run-discover">Discover OIDC</button>
+        <button id="run-auth">Authenticate</button>
+        <button id="run-refresh">Refresh Token</button>
+        <button id="run-logout">Logout</button>
+        <button id="get-version">Get Plugin Version</button>
+      </div>
+
+      <pre id="plugin-output">Press a button to run an action.</pre>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
