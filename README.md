@@ -306,7 +306,6 @@ This plugin is a focused, lightweight package. If you need a broader native feat
 
 - [`@capgo/capacitor-passkey`](https://github.com/Cap-go/capacitor-passkey) ([docs](https://capgo.app/docs/plugins/passkey/)) — Combine OIDC/OAuth 2.0 (`capacitor-oauth`) with passwordless WebAuthn Passkeys (`capacitor-passkey`).
 - [`@capgo/capacitor-firebase`](https://github.com/Cap-go/capacitor-firebase) ([docs](https://capgo.app/docs/plugins/firebase-app/)) — Generic OAuth 2.0 / OIDC PKCE login without Firebase Auth. Use for Okta/Auth0/Entra ID/Keycloak/Cognito without Firebase.
-
 <!-- capgo-related-plugins:end -->
 
 ## API
