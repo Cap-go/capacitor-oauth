@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "CapgoCapacitorOAuth",
+    name: "CapgoCapacitorOauth",
     platforms: [.iOS(.v16)],
     products: [
         .library(
-            name: "CapgoCapacitorOAuth",
+            name: "CapgoCapacitorOauth",
             targets: ["OAuthPlugin"])
     ],
     dependencies: [
