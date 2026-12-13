@@ -1,6 +1,6 @@
 {
   "name": "@capgo/capacitor-oauth",
-  "version": "9.0.0",
+  "version": "9.0.1",
   "description": "Capacitor plugin for generic OAuth 2.0 and OpenID Connect (OIDC) authentication with PKCE on iOS, Android, and Web (Okta, Auth0, Entra ID, Keycloak, Cognito).",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
