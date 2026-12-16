@@ -2,6 +2,7 @@ package app.capgo.oauth
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
@@ -143,5 +144,72 @@ class OAuthUnitTest {
             "grant_type=authorization_code&redirect_uri=app.capgo.oauth%3A%2F%2Fcallback&scope=openid%20profile",
             encoded,
         )
+    }
+
+    @Test
+    fun normalizeDiscoveryUrl_rejectsNonHttpsSchemes() {
+        listOf(
+            "http://issuer.example.com",
+            "ftp://issuer.example.com",
+            "http://issuer.example.com/.well-known/openid-configuration",
+        ).forEach { url ->
+            assertThrows(OAuthException::class.java) { oauth.normalizeDiscoveryUrl(url) }
+        }
+    }
+
+    @Test
+    fun expectedIssuerFor_stripsWellKnownSuffixAndTrailingSlash() {
+        assertEquals("https://issuer.example.com", oauth.expectedIssuerFor("https://issuer.example.com/"))
+        assertEquals(
+            "https://issuer.example.com/realms/main",
+            oauth.expectedIssuerFor("https://issuer.example.com/realms/main/.well-known/openid-configuration"),
+        )
+    }
+
+    private val discoveryUrl = "https://issuer.example.com/.well-known/openid-configuration"
+
+    private fun httpsEndpoints() = mapOf<String, String?>(
+        "authorization_endpoint" to "https://issuer.example.com/authorize",
+        "token_endpoint" to "https://issuer.example.com/token",
+        "end_session_endpoint" to null,
+    )
+
+    @Test
+    fun validateDiscoveryDocument_acceptsMatchingIssuerAndHttpsEndpoints() {
+        oauth.validateDiscoveryDocument("https://issuer.example.com", httpsEndpoints(), discoveryUrl)
+        oauth.validateDiscoveryDocument("https://issuer.example.com/", httpsEndpoints(), discoveryUrl)
+    }
+
+    @Test
+    fun validateDiscoveryDocument_rejectsIssuerMismatch() {
+        listOf("https://evil.example.com", "https://issuer.example.com/other", "http://issuer.example.com").forEach { issuer ->
+            assertThrows(OAuthException::class.java) {
+                oauth.validateDiscoveryDocument(issuer, httpsEndpoints(), discoveryUrl)
+            }
+        }
+    }
+
+    @Test
+    fun validateDiscoveryDocument_rejectsMissingIssuer() {
+        assertThrows(OAuthException::class.java) {
+            oauth.validateDiscoveryDocument(null, httpsEndpoints(), discoveryUrl)
+        }
+        assertThrows(OAuthException::class.java) {
+            oauth.validateDiscoveryDocument("", httpsEndpoints(), discoveryUrl)
+        }
+    }
+
+    @Test
+    fun validateDiscoveryDocument_rejectsNonHttpsEndpoints() {
+        listOf("http://issuer.example.com/token", "ftp://issuer.example.com/token", "//issuer.example.com/token", "not a url").forEach { bad ->
+            val endpoints = httpsEndpoints() + ("token_endpoint" to bad)
+            assertThrows(OAuthException::class.java) {
+                oauth.validateDiscoveryDocument("https://issuer.example.com", endpoints, discoveryUrl)
+            }
+        }
+        val badJwks = httpsEndpoints() + ("jwks_uri" to "http://issuer.example.com/jwks")
+        assertThrows(OAuthException::class.java) {
+            oauth.validateDiscoveryDocument("https://issuer.example.com", badJwks, discoveryUrl)
+        }
     }
 }

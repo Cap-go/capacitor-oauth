@@ -4,6 +4,15 @@ import Security
 
 @objc public class OAuth: NSObject {
     private static let pluginVersion = "9.0.0"
+    private static let wellKnownSuffix = "/.well-known/openid-configuration"
+    private static let discoveryEndpointFields = [
+        "authorization_endpoint",
+        "token_endpoint",
+        "end_session_endpoint",
+        "userinfo_endpoint",
+        "revocation_endpoint",
+        "jwks_uri"
+    ]
 
     @objc public func getPluginVersion() -> String {
         return Self.pluginVersion
@@ -53,7 +62,58 @@ import Security
         guard let url = URL(string: target), url.scheme != nil, url.host != nil else {
             throw OAuthError.invalidURL(target)
         }
+        try requireHTTPSURL(url, label: "discoveryUrl")
         return url
+    }
+
+    /// Throws unless `url` is an absolute https URL with a host.
+    public func requireHTTPSURL(_ url: URL, label: String) throws {
+        guard url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else {
+            throw OAuthError.invalidParameter("\(label) must be an https URL: \(url.absoluteString)")
+        }
+    }
+
+    /// The issuer implied by a discovery URL: everything before /.well-known/openid-configuration.
+    public func expectedIssuer(for discoveryUrl: String) throws -> String {
+        let normalized = try normalizeDiscoveryURL(discoveryUrl).absoluteString
+        guard let range = normalized.range(of: OAuth.wellKnownSuffix) else {
+            return trimTrailingSlashes(normalized)
+        }
+        return trimTrailingSlashes(String(normalized[..<range.lowerBound]))
+    }
+
+    /// Validates a fetched discovery document (OpenID Connect Discovery 1.0, section 4.3).
+    /// The document issuer must match the issuer implied by the discovery URL and every endpoint
+    /// present in the document must be an https URL. Throws when a check fails.
+    public func validateDiscoveryDocument(_ json: [String: Any], discoveryUrl: String) throws {
+        guard let issuer = json["issuer"] as? String, !issuer.isEmpty else {
+            throw OAuthError.invalidResponse("OIDC discovery document is missing issuer")
+        }
+        let expected = try expectedIssuer(for: discoveryUrl)
+        guard trimTrailingSlashes(issuer) == expected else {
+            throw OAuthError.invalidResponse(
+                "OIDC discovery issuer mismatch: expected \(expected) but the document reports \(issuer)"
+            )
+        }
+        for field in OAuth.discoveryEndpointFields {
+            guard let value = json[field] as? String else { continue }
+            guard let url = URL(string: value), url.scheme != nil, url.host != nil else {
+                throw OAuthError.invalidResponse("Invalid OIDC discovery \(field): \(value)")
+            }
+            do {
+                try requireHTTPSURL(url, label: "OIDC discovery \(field)")
+            } catch {
+                throw OAuthError.invalidResponse("OIDC discovery \(field) must be an https URL: \(value)")
+            }
+        }
+    }
+
+    private func trimTrailingSlashes(_ value: String) -> String {
+        var result = value
+        while result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
     }
 
     public func buildAuthorizationURL(_ request: AuthorizationRequest) throws -> URL {

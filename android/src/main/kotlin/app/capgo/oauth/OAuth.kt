@@ -25,6 +25,15 @@ class OAuth {
 
     companion object {
         private const val PLUGIN_VERSION = "9.0.0"
+        private const val WELL_KNOWN_SUFFIX = "/.well-known/openid-configuration"
+        private val DISCOVERY_ENDPOINT_FIELDS = listOf(
+            "authorization_endpoint",
+            "token_endpoint",
+            "end_session_endpoint",
+            "userinfo_endpoint",
+            "revocation_endpoint",
+            "jwks_uri",
+        )
         private const val CONNECT_TIMEOUT_MS = 30_000
         private const val READ_TIMEOUT_MS = 30_000
         private val secureRandom = SecureRandom()
@@ -64,15 +73,53 @@ class OAuth {
         } else {
             "${trimmed.trimEnd('/')}/.well-known/openid-configuration"
         }
+        requireHttpsUrl(normalized, "discoveryUrl")
+        return normalized
+    }
+
+    /**
+     * Throws unless [value] is an absolute https URL with a host.
+     */
+    fun requireHttpsUrl(value: String, label: String) {
         val uri = try {
-            URI(normalized)
+            URI(value)
         } catch (e: Exception) {
-            throw OAuthException("Invalid discoveryUrl: $normalized", cause = e)
+            throw OAuthException("Invalid $label: $value", cause = e)
         }
         if (uri.scheme.isNullOrBlank() || uri.host.isNullOrBlank()) {
-            throw OAuthException("Invalid discoveryUrl: $normalized")
+            throw OAuthException("Invalid $label: $value")
         }
-        return normalized
+        if (!uri.scheme.equals("https", ignoreCase = true)) {
+            throw OAuthException("$label must be an https URL: $value")
+        }
+    }
+
+    /**
+     * The issuer implied by a discovery URL: everything before /.well-known/openid-configuration.
+     */
+    fun expectedIssuerFor(discoveryUrl: String): String {
+        val normalized = normalizeDiscoveryUrl(discoveryUrl)
+        return normalized.substring(0, normalized.indexOf(WELL_KNOWN_SUFFIX)).trimEnd('/')
+    }
+
+    /**
+     * Validates the fields of a fetched discovery document (OpenID Connect Discovery 1.0, section 4.3).
+     * The document issuer must match the issuer implied by the discovery URL and every endpoint
+     * present in the document must be an https URL. Throws [OAuthException] when a check fails.
+     */
+    fun validateDiscoveryDocument(issuer: String?, endpoints: Map<String, String?>, discoveryUrl: String) {
+        if (issuer.isNullOrEmpty()) {
+            throw OAuthException("OIDC discovery document is missing issuer")
+        }
+        val expected = expectedIssuerFor(discoveryUrl)
+        if (issuer.trimEnd('/') != expected) {
+            throw OAuthException("OIDC discovery issuer mismatch: expected $expected but the document reports $issuer")
+        }
+        endpoints.forEach { (field, value) ->
+            if (value != null) {
+                requireHttpsUrl(value, "OIDC discovery $field")
+            }
+        }
     }
 
     fun buildAuthorizationUrl(
@@ -211,6 +258,12 @@ class OAuth {
             if (authorizationEndpoint.isNullOrBlank()) {
                 throw OAuthException("OIDC discovery document is missing authorization_endpoint")
             }
+
+            validateDiscoveryDocument(
+                issuer = raw.getString("issuer"),
+                endpoints = DISCOVERY_ENDPOINT_FIELDS.associateWith { raw.getString(it) },
+                discoveryUrl = normalizedUrl,
+            )
 
             return JSObject().apply {
                 put("issuer", raw.getString("issuer") ?: "")

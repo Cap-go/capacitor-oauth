@@ -1,0 +1,89 @@
+import { describe, expect, test } from 'bun:test';
+
+import { expectedIssuerFor, normalizeDiscoveryUrl, validateDiscoveryDocument } from '../src/discovery';
+
+const discoveryUrl = 'https://issuer.example.com/.well-known/openid-configuration';
+
+function doc(overrides = {}) {
+  return {
+    issuer: 'https://issuer.example.com',
+    authorization_endpoint: 'https://issuer.example.com/authorize',
+    token_endpoint: 'https://issuer.example.com/token',
+    ...overrides,
+  };
+}
+
+describe('normalizeDiscoveryUrl', () => {
+  test('appends the well-known path to an issuer base URL', () => {
+    expect(normalizeDiscoveryUrl('https://issuer.example.com/')).toBe(discoveryUrl);
+  });
+
+  test('keeps a full discovery URL', () => {
+    const full = 'https://issuer.example.com/realms/main/.well-known/openid-configuration';
+    expect(normalizeDiscoveryUrl(full)).toBe(full);
+  });
+
+  test('requires a value', () => {
+    expect(() => normalizeDiscoveryUrl('  ')).toThrow('discoveryUrl is required');
+  });
+
+  test('rejects non-https schemes', () => {
+    expect(() => normalizeDiscoveryUrl('http://issuer.example.com')).toThrow('https');
+    expect(() => normalizeDiscoveryUrl('ftp://issuer.example.com')).toThrow('https');
+    expect(() => normalizeDiscoveryUrl('http://issuer.example.com/.well-known/openid-configuration')).toThrow('https');
+  });
+});
+
+describe('expectedIssuerFor', () => {
+  test('strips the well-known suffix and trailing slashes', () => {
+    expect(expectedIssuerFor('https://issuer.example.com/')).toBe('https://issuer.example.com');
+    expect(expectedIssuerFor('https://issuer.example.com/realms/main/.well-known/openid-configuration')).toBe(
+      'https://issuer.example.com/realms/main',
+    );
+  });
+});
+
+describe('validateDiscoveryDocument', () => {
+  test('accepts a matching issuer with https endpoints', () => {
+    expect(() => validateDiscoveryDocument(doc(), discoveryUrl)).not.toThrow();
+    expect(() => validateDiscoveryDocument(doc({ issuer: 'https://issuer.example.com/' }), discoveryUrl)).not.toThrow();
+  });
+
+  test('rejects an issuer mismatch', () => {
+    for (const issuer of [
+      'https://evil.example.com',
+      'https://issuer.example.com/other',
+      'http://issuer.example.com',
+    ]) {
+      expect(() => validateDiscoveryDocument(doc({ issuer }), discoveryUrl)).toThrow('issuer mismatch');
+    }
+  });
+
+  test('rejects a missing issuer', () => {
+    expect(() => validateDiscoveryDocument(doc({ issuer: undefined }), discoveryUrl)).toThrow('missing issuer');
+    expect(() => validateDiscoveryDocument(doc({ issuer: '' }), discoveryUrl)).toThrow('missing issuer');
+    expect(() => validateDiscoveryDocument(doc({ issuer: 42 }), discoveryUrl)).toThrow('missing issuer');
+  });
+
+  test('rejects non-https endpoints', () => {
+    for (const bad of [
+      'http://issuer.example.com/token',
+      'ftp://issuer.example.com/token',
+      '//issuer.example.com/token',
+      'not a url',
+    ]) {
+      expect(() => validateDiscoveryDocument(doc({ token_endpoint: bad }), discoveryUrl)).toThrow();
+    }
+    for (const field of [
+      'authorization_endpoint',
+      'end_session_endpoint',
+      'userinfo_endpoint',
+      'revocation_endpoint',
+      'jwks_uri',
+    ]) {
+      expect(() => validateDiscoveryDocument(doc({ [field]: 'http://issuer.example.com/x' }), discoveryUrl)).toThrow(
+        'https',
+      );
+    }
+  });
+});
