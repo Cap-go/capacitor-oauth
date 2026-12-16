@@ -68,6 +68,39 @@ describe('expectedIssuerFor with the suffix inside the issuer path', () => {
   }
 });
 
+describe('discovery URLs with a query string', () => {
+  test('appends the suffix to the path and keeps the query', () => {
+    expect(normalizeDiscoveryUrl('https://issuer.example.com/realms/main?tenant=a')).toBe(
+      'https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a',
+    );
+    expect(normalizeDiscoveryUrl('https://issuer.example.com/?tenant=a')).toBe(
+      'https://issuer.example.com/.well-known/openid-configuration?tenant=a',
+    );
+  });
+
+  test('does not add a second suffix when the path already ends with it', () => {
+    const full = 'https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a';
+    expect(normalizeDiscoveryUrl(full)).toBe(full);
+    expect(
+      normalizeDiscoveryUrl('https://issuer.example.com/realms/main/.well-known/openid-configuration/?tenant=a'),
+    ).toBe(full);
+  });
+
+  test('compares the issuer without the query', () => {
+    const withSuffix = 'https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a';
+    const withoutSuffix = 'https://issuer.example.com/realms/main?tenant=a';
+    for (const url of [withSuffix, withoutSuffix]) {
+      expect(expectedIssuerFor(url)).toBe('https://issuer.example.com/realms/main');
+      expect(() =>
+        validateDiscoveryDocument(doc({ issuer: 'https://issuer.example.com/realms/main' }), url),
+      ).not.toThrow();
+      expect(() =>
+        validateDiscoveryDocument(doc({ issuer: 'https://issuer.example.com/realms/main?tenant=a' }), url),
+      ).toThrow('issuer mismatch');
+    }
+  });
+});
+
 describe('validateDiscoveryDocument', () => {
   test('accepts a matching issuer with https endpoints', () => {
     expect(() => validateDiscoveryDocument(doc(), discoveryUrl)).not.toThrow();

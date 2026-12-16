@@ -15,18 +15,21 @@ function trimTrailingSlashes(value: string): string {
 
 /**
  * Returns the URL that must be fetched for a discovery request. Accepts a full
- * `/.well-known/openid-configuration` URL or an issuer base URL.
+ * `/.well-known/openid-configuration` URL or an issuer base URL. Only the URL
+ * path is inspected: the suffix is appended when the path does not already end
+ * with it, and any query string is kept on the discovery URL.
  */
 export function normalizeDiscoveryUrl(discoveryUrl: string): string {
   const trimmed = discoveryUrl.trim();
   if (!trimmed) {
     throw new Error('discoveryUrl is required');
   }
-  const normalized = trimTrailingSlashes(trimmed).endsWith(WELL_KNOWN_SUFFIX)
-    ? trimmed
-    : `${trimTrailingSlashes(trimmed)}${WELL_KNOWN_SUFFIX}`;
-  assertHttpsUrl(normalized, 'discoveryUrl');
-  return normalized;
+  assertHttpsUrl(trimmed, 'discoveryUrl');
+  const parsed = new URL(trimmed);
+  const path = trimTrailingSlashes(parsed.pathname);
+  parsed.pathname = path.endsWith(WELL_KNOWN_SUFFIX) ? path : `${path}${WELL_KNOWN_SUFFIX}`;
+  parsed.hash = '';
+  return parsed.toString();
 }
 
 /**
@@ -46,12 +49,13 @@ export function assertHttpsUrl(value: string, label: string): void {
 
 /**
  * The issuer implied by a discovery URL: the URL without its terminal
- * `/.well-known/openid-configuration` suffix. An earlier occurrence inside the
- * issuer path is kept.
+ * `/.well-known/openid-configuration` path suffix and without any query string.
+ * An earlier occurrence inside the issuer path is kept.
  */
 export function expectedIssuerFor(discoveryUrl: string): string {
-  const normalized = trimTrailingSlashes(normalizeDiscoveryUrl(discoveryUrl));
-  return trimTrailingSlashes(normalized.slice(0, normalized.length - WELL_KNOWN_SUFFIX.length));
+  const parsed = new URL(normalizeDiscoveryUrl(discoveryUrl));
+  const path = parsed.pathname.slice(0, parsed.pathname.length - WELL_KNOWN_SUFFIX.length);
+  return trimTrailingSlashes(`${parsed.origin}${path}`);
 }
 
 /**
