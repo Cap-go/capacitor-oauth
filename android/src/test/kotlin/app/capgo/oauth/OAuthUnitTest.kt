@@ -166,6 +166,39 @@ class OAuthUnitTest {
         )
     }
 
+    @Test
+    fun normalizeDiscoveryUrl_keepsQueryAndAppendsSuffixToPathOnly() {
+        assertEquals(
+            "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a",
+            oauth.normalizeDiscoveryUrl("https://issuer.example.com/realms/main?tenant=a"),
+        )
+        assertEquals(
+            "https://issuer.example.com/.well-known/openid-configuration?tenant=a",
+            oauth.normalizeDiscoveryUrl("https://issuer.example.com/?tenant=a"),
+        )
+        val full = "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a"
+        assertEquals(full, oauth.normalizeDiscoveryUrl(full))
+        assertEquals(
+            full,
+            oauth.normalizeDiscoveryUrl("https://issuer.example.com/realms/main/.well-known/openid-configuration/?tenant=a"),
+        )
+    }
+
+    @Test
+    fun expectedIssuerFor_ignoresQuery() {
+        val urls = listOf(
+            "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a",
+            "https://issuer.example.com/realms/main?tenant=a",
+        )
+        urls.forEach { url ->
+            assertEquals("https://issuer.example.com/realms/main", oauth.expectedIssuerFor(url))
+            oauth.validateDiscoveryDocument("https://issuer.example.com/realms/main", httpsEndpoints(), url)
+            assertThrows(OAuthException::class.java) {
+                oauth.validateDiscoveryDocument("https://issuer.example.com/realms/main?tenant=a", httpsEndpoints(), url)
+            }
+        }
+    }
+
     private val issuersWithInteriorSuffix = listOf(
         "https://issuer.example.com/tenant/.well-known/openid-configuration/realm",
         "https://issuer.example.com/.well-known/openid-configuration/tenant",

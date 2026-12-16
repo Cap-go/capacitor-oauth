@@ -102,6 +102,47 @@ class OAuthTests: XCTestCase {
         )
     }
 
+    func testNormalizeDiscoveryURLKeepsQueryAndAppendsSuffixToPathOnly() throws {
+        let implementation = OAuth()
+        let full = "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a"
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL("https://issuer.example.com/realms/main?tenant=a").absoluteString,
+            full
+        )
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL("https://issuer.example.com/?tenant=a").absoluteString,
+            "https://issuer.example.com/.well-known/openid-configuration?tenant=a"
+        )
+        XCTAssertEqual(try implementation.normalizeDiscoveryURL(full).absoluteString, full)
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL(
+                "https://issuer.example.com/realms/main/.well-known/openid-configuration/?tenant=a"
+            ).absoluteString,
+            full
+        )
+    }
+
+    func testExpectedIssuerIgnoresQuery() throws {
+        let implementation = OAuth()
+        let urls = [
+            "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a",
+            "https://issuer.example.com/realms/main?tenant=a"
+        ]
+        for url in urls {
+            XCTAssertEqual(try implementation.expectedIssuer(for: url), "https://issuer.example.com/realms/main")
+            try implementation.validateDiscoveryDocument(
+                discoveryDocument(issuer: "https://issuer.example.com/realms/main"),
+                discoveryUrl: url
+            )
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(
+                    discoveryDocument(issuer: "https://issuer.example.com/realms/main?tenant=a"),
+                    discoveryUrl: url
+                )
+            )
+        }
+    }
+
     private let issuersWithInteriorSuffix = [
         "https://issuer.example.com/tenant/.well-known/openid-configuration/realm",
         "https://issuer.example.com/.well-known/openid-configuration/tenant",

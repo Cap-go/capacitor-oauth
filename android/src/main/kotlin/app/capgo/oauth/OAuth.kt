@@ -68,13 +68,12 @@ class OAuth {
         if (trimmed.isEmpty()) {
             throw OAuthException("discoveryUrl is required")
         }
-        val normalized = if (trimmed.trimEnd('/').endsWith(WELL_KNOWN_SUFFIX)) {
-            trimmed
-        } else {
-            "${trimmed.trimEnd('/')}$WELL_KNOWN_SUFFIX"
-        }
-        requireHttpsUrl(normalized, "discoveryUrl")
-        return normalized
+        requireHttpsUrl(trimmed, "discoveryUrl")
+        val uri = URI(trimmed)
+        val path = (uri.rawPath ?: "").trimEnd('/')
+        val newPath = if (path.endsWith(WELL_KNOWN_SUFFIX)) path else "$path$WELL_KNOWN_SUFFIX"
+        val query = uri.rawQuery?.let { "?$it" } ?: ""
+        return "${uri.scheme}://${uri.rawAuthority}$newPath$query"
     }
 
     /**
@@ -95,12 +94,14 @@ class OAuth {
     }
 
     /**
-     * The issuer implied by a discovery URL: the URL without its terminal
-     * /.well-known/openid-configuration suffix. An earlier occurrence inside the issuer path is kept.
+     * The issuer implied by a discovery URL: scheme, authority and path without the terminal
+     * /.well-known/openid-configuration suffix, and without any query string. An earlier occurrence
+     * inside the issuer path is kept.
      */
     fun expectedIssuerFor(discoveryUrl: String): String {
-        val normalized = normalizeDiscoveryUrl(discoveryUrl).trimEnd('/')
-        return normalized.removeSuffix(WELL_KNOWN_SUFFIX).trimEnd('/')
+        val uri = URI(normalizeDiscoveryUrl(discoveryUrl))
+        val path = uri.rawPath.removeSuffix(WELL_KNOWN_SUFFIX)
+        return "${uri.scheme}://${uri.rawAuthority}$path".trimEnd('/')
     }
 
     /**

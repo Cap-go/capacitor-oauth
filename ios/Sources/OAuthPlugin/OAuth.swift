@@ -52,14 +52,14 @@ import Security
         guard !trimmed.isEmpty else {
             throw OAuthError.invalidParameter("discoveryUrl is required")
         }
-        let target: String
-        if trimTrailingSlashes(trimmed).hasSuffix(OAuth.wellKnownSuffix) {
-            target = trimmed
-        } else {
-            target = trimTrailingSlashes(trimmed) + OAuth.wellKnownSuffix
+        guard var components = URLComponents(string: trimmed), components.scheme != nil, components.host != nil else {
+            throw OAuthError.invalidURL(trimmed)
         }
-        guard let url = URL(string: target), url.scheme != nil, url.host != nil else {
-            throw OAuthError.invalidURL(target)
+        let path = trimTrailingSlashes(components.percentEncodedPath)
+        components.percentEncodedPath = path.hasSuffix(OAuth.wellKnownSuffix) ? path : path + OAuth.wellKnownSuffix
+        components.fragment = nil
+        guard let url = components.url else {
+            throw OAuthError.invalidURL(trimmed)
         }
         try requireHTTPSURL(url, label: "discoveryUrl")
         return url
@@ -72,14 +72,22 @@ import Security
         }
     }
 
-    /// The issuer implied by a discovery URL: the URL without its terminal
-    /// /.well-known/openid-configuration suffix. An earlier occurrence inside the issuer path is kept.
+    /// The issuer implied by a discovery URL: scheme, authority and path without the terminal
+    /// /.well-known/openid-configuration suffix, and without any query string. An earlier occurrence
+    /// inside the issuer path is kept.
     public func expectedIssuer(for discoveryUrl: String) throws -> String {
-        let normalized = trimTrailingSlashes(try normalizeDiscoveryURL(discoveryUrl).absoluteString)
-        guard normalized.hasSuffix(OAuth.wellKnownSuffix) else {
-            return normalized
+        let normalized = try normalizeDiscoveryURL(discoveryUrl)
+        guard var components = URLComponents(url: normalized, resolvingAgainstBaseURL: false) else {
+            throw OAuthError.invalidURL(discoveryUrl)
         }
-        return trimTrailingSlashes(String(normalized.dropLast(OAuth.wellKnownSuffix.count)))
+        var path = components.percentEncodedPath
+        if path.hasSuffix(OAuth.wellKnownSuffix) {
+            path = String(path.dropLast(OAuth.wellKnownSuffix.count))
+        }
+        components.percentEncodedPath = trimTrailingSlashes(path)
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? normalized.absoluteString
     }
 
     /// Validates a fetched discovery document (OpenID Connect Discovery 1.0, section 4.3).
