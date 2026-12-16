@@ -43,6 +43,31 @@ describe('expectedIssuerFor', () => {
   });
 });
 
+describe('expectedIssuerFor with the suffix inside the issuer path', () => {
+  const cases = [
+    [
+      'https://issuer.example.com/tenant/.well-known/openid-configuration/realm',
+      'interior match before a later realm segment',
+    ],
+    ['https://issuer.example.com/.well-known/openid-configuration/tenant', 'interior match right after the host'],
+    ['https://issuer.example.com/tenant/.well-known/openid-configuration-v2', 'similar segment ending the issuer path'],
+  ];
+
+  for (const [issuer, label] of cases) {
+    test('keeps the issuer path for ' + label, () => {
+      const full = issuer + '/.well-known/openid-configuration';
+      expect(expectedIssuerFor(full)).toBe(issuer);
+      expect(expectedIssuerFor(full + '/')).toBe(issuer);
+      expect(normalizeDiscoveryUrl(issuer)).toBe(full);
+      expect(expectedIssuerFor(issuer)).toBe(issuer);
+      expect(() => validateDiscoveryDocument(doc({ issuer }), full)).not.toThrow();
+      expect(() => validateDiscoveryDocument(doc({ issuer: 'https://issuer.example.com/tenant' }), full)).toThrow(
+        'issuer mismatch',
+      );
+    });
+  }
+});
+
 describe('validateDiscoveryDocument', () => {
   test('accepts a matching issuer with https endpoints', () => {
     expect(() => validateDiscoveryDocument(doc(), discoveryUrl)).not.toThrow();

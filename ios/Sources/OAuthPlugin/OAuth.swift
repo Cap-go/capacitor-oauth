@@ -53,11 +53,10 @@ import Security
             throw OAuthError.invalidParameter("discoveryUrl is required")
         }
         let target: String
-        if trimmed.contains("/.well-known/openid-configuration") {
+        if trimTrailingSlashes(trimmed).hasSuffix(OAuth.wellKnownSuffix) {
             target = trimmed
         } else {
-            let base = trimmed.hasSuffix("/") ? String(trimmed.dropLast()) : trimmed
-            target = "\(base)/.well-known/openid-configuration"
+            target = trimTrailingSlashes(trimmed) + OAuth.wellKnownSuffix
         }
         guard let url = URL(string: target), url.scheme != nil, url.host != nil else {
             throw OAuthError.invalidURL(target)
@@ -73,13 +72,14 @@ import Security
         }
     }
 
-    /// The issuer implied by a discovery URL: everything before /.well-known/openid-configuration.
+    /// The issuer implied by a discovery URL: the URL without its terminal
+    /// /.well-known/openid-configuration suffix. An earlier occurrence inside the issuer path is kept.
     public func expectedIssuer(for discoveryUrl: String) throws -> String {
-        let normalized = try normalizeDiscoveryURL(discoveryUrl).absoluteString
-        guard let range = normalized.range(of: OAuth.wellKnownSuffix) else {
-            return trimTrailingSlashes(normalized)
+        let normalized = trimTrailingSlashes(try normalizeDiscoveryURL(discoveryUrl).absoluteString)
+        guard normalized.hasSuffix(OAuth.wellKnownSuffix) else {
+            return normalized
         }
-        return trimTrailingSlashes(String(normalized[..<range.lowerBound]))
+        return trimTrailingSlashes(String(normalized.dropLast(OAuth.wellKnownSuffix.count)))
     }
 
     /// Validates a fetched discovery document (OpenID Connect Discovery 1.0, section 4.3).

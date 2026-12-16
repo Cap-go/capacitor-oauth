@@ -22,7 +22,7 @@ export function normalizeDiscoveryUrl(discoveryUrl: string): string {
   if (!trimmed) {
     throw new Error('discoveryUrl is required');
   }
-  const normalized = trimmed.includes(WELL_KNOWN_SUFFIX)
+  const normalized = trimTrailingSlashes(trimmed).endsWith(WELL_KNOWN_SUFFIX)
     ? trimmed
     : `${trimTrailingSlashes(trimmed)}${WELL_KNOWN_SUFFIX}`;
   assertHttpsUrl(normalized, 'discoveryUrl');
@@ -45,12 +45,13 @@ export function assertHttpsUrl(value: string, label: string): void {
 }
 
 /**
- * The issuer implied by a discovery URL: everything before `/.well-known/openid-configuration`.
+ * The issuer implied by a discovery URL: the URL without its terminal
+ * `/.well-known/openid-configuration` suffix. An earlier occurrence inside the
+ * issuer path is kept.
  */
 export function expectedIssuerFor(discoveryUrl: string): string {
-  const normalized = normalizeDiscoveryUrl(discoveryUrl);
-  const index = normalized.indexOf(WELL_KNOWN_SUFFIX);
-  return trimTrailingSlashes(normalized.slice(0, index));
+  const normalized = trimTrailingSlashes(normalizeDiscoveryUrl(discoveryUrl));
+  return trimTrailingSlashes(normalized.slice(0, normalized.length - WELL_KNOWN_SUFFIX.length));
 }
 
 /**

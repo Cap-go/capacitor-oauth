@@ -166,6 +166,34 @@ class OAuthUnitTest {
         )
     }
 
+    private val issuersWithInteriorSuffix = listOf(
+        "https://issuer.example.com/tenant/.well-known/openid-configuration/realm",
+        "https://issuer.example.com/.well-known/openid-configuration/tenant",
+        "https://issuer.example.com/tenant/.well-known/openid-configuration-v2",
+    )
+
+    @Test
+    fun expectedIssuerFor_stripsOnlyTerminalWellKnownSuffix() {
+        issuersWithInteriorSuffix.forEach { issuer ->
+            val full = "$issuer/.well-known/openid-configuration"
+            assertEquals(issuer, oauth.expectedIssuerFor(full))
+            assertEquals(issuer, oauth.expectedIssuerFor("$full/"))
+            assertEquals(full, oauth.normalizeDiscoveryUrl(issuer))
+            assertEquals(issuer, oauth.expectedIssuerFor(issuer))
+        }
+    }
+
+    @Test
+    fun validateDiscoveryDocument_acceptsIssuerWithInteriorWellKnownSegment() {
+        issuersWithInteriorSuffix.forEach { issuer ->
+            val full = "$issuer/.well-known/openid-configuration"
+            oauth.validateDiscoveryDocument(issuer, httpsEndpoints(), full)
+            assertThrows(OAuthException::class.java) {
+                oauth.validateDiscoveryDocument("https://issuer.example.com/tenant", httpsEndpoints(), full)
+            }
+        }
+    }
+
     private val discoveryUrl = "https://issuer.example.com/.well-known/openid-configuration"
 
     private fun httpsEndpoints() = mapOf<String, String?>(

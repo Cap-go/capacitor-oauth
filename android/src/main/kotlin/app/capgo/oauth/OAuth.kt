@@ -68,10 +68,10 @@ class OAuth {
         if (trimmed.isEmpty()) {
             throw OAuthException("discoveryUrl is required")
         }
-        val normalized = if (trimmed.contains("/.well-known/openid-configuration")) {
+        val normalized = if (trimmed.trimEnd('/').endsWith(WELL_KNOWN_SUFFIX)) {
             trimmed
         } else {
-            "${trimmed.trimEnd('/')}/.well-known/openid-configuration"
+            "${trimmed.trimEnd('/')}$WELL_KNOWN_SUFFIX"
         }
         requireHttpsUrl(normalized, "discoveryUrl")
         return normalized
@@ -95,11 +95,12 @@ class OAuth {
     }
 
     /**
-     * The issuer implied by a discovery URL: everything before /.well-known/openid-configuration.
+     * The issuer implied by a discovery URL: the URL without its terminal
+     * /.well-known/openid-configuration suffix. An earlier occurrence inside the issuer path is kept.
      */
     fun expectedIssuerFor(discoveryUrl: String): String {
-        val normalized = normalizeDiscoveryUrl(discoveryUrl)
-        return normalized.substring(0, normalized.indexOf(WELL_KNOWN_SUFFIX)).trimEnd('/')
+        val normalized = normalizeDiscoveryUrl(discoveryUrl).trimEnd('/')
+        return normalized.removeSuffix(WELL_KNOWN_SUFFIX).trimEnd('/')
     }
 
     /**

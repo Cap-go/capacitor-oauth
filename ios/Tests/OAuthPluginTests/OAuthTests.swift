@@ -102,6 +102,37 @@ class OAuthTests: XCTestCase {
         )
     }
 
+    private let issuersWithInteriorSuffix = [
+        "https://issuer.example.com/tenant/.well-known/openid-configuration/realm",
+        "https://issuer.example.com/.well-known/openid-configuration/tenant",
+        "https://issuer.example.com/tenant/.well-known/openid-configuration-v2"
+    ]
+
+    func testExpectedIssuerStripsOnlyTerminalWellKnownSuffix() throws {
+        let implementation = OAuth()
+        for issuer in issuersWithInteriorSuffix {
+            let full = issuer + "/.well-known/openid-configuration"
+            XCTAssertEqual(try implementation.expectedIssuer(for: full), issuer)
+            XCTAssertEqual(try implementation.expectedIssuer(for: full + "/"), issuer)
+            XCTAssertEqual(try implementation.normalizeDiscoveryURL(issuer).absoluteString, full)
+            XCTAssertEqual(try implementation.expectedIssuer(for: issuer), issuer)
+        }
+    }
+
+    func testValidateDiscoveryDocumentAcceptsIssuerWithInteriorWellKnownSegment() throws {
+        let implementation = OAuth()
+        for issuer in issuersWithInteriorSuffix {
+            let full = issuer + "/.well-known/openid-configuration"
+            try implementation.validateDiscoveryDocument(discoveryDocument(issuer: issuer), discoveryUrl: full)
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(
+                    discoveryDocument(issuer: "https://issuer.example.com/tenant"),
+                    discoveryUrl: full
+                )
+            )
+        }
+    }
+
     private let discoveryUrl = "https://issuer.example.com/.well-known/openid-configuration"
 
     private func discoveryDocument(
