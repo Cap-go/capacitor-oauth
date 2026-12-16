@@ -20,7 +20,7 @@ extension OAuth {
 
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
             guard let self = self else { return }
-            completion(self.parseDiscoveryResponse(data: data, response: response, error: error))
+            completion(self.parseDiscoveryResponse(data: data, response: response, error: error, discoveryUrl: url.absoluteString))
         }.resume()
     }
 
@@ -59,7 +59,8 @@ extension OAuth {
     private func parseDiscoveryResponse(
         data: Data?,
         response: URLResponse?,
-        error: Error?
+        error: Error?,
+        discoveryUrl: String
     ) -> Result<[String: Any], Error> {
         if let error = error {
             return .failure(OAuthError.networkError("OIDC discovery failed: \(error.localizedDescription)"))
@@ -76,6 +77,11 @@ extension OAuth {
         }
         guard let authEndpoint = json["authorization_endpoint"] as? String, !authEndpoint.isEmpty else {
             return .failure(OAuthError.invalidResponse("OIDC discovery document is missing authorization_endpoint"))
+        }
+        do {
+            try validateDiscoveryDocument(json, discoveryUrl: discoveryUrl)
+        } catch {
+            return .failure(error)
         }
 
         var doc: [String: Any] = [
