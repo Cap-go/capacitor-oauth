@@ -10,6 +10,7 @@ import type {
   PluginVersionResult,
   RefreshTokenOptions,
 } from './definitions';
+import { normalizeDiscoveryUrl, validateDiscoveryDocument } from './discovery';
 
 const PENDING_REDIRECT_STORAGE_KEY = 'capgo_oauth_pending_redirect';
 
@@ -41,17 +42,6 @@ async function generateCodeChallenge(codeVerifier: string): Promise<string> {
   const data = new TextEncoder().encode(codeVerifier);
   const digest = await crypto.subtle.digest('SHA-256', data);
   return base64UrlEncode(new Uint8Array(digest));
-}
-
-function normalizeDiscoveryUrl(discoveryUrl: string): string {
-  const trimmed = discoveryUrl.trim();
-  if (!trimmed) {
-    throw new Error('discoveryUrl is required');
-  }
-  if (trimmed.includes('/.well-known/openid-configuration')) {
-    return trimmed;
-  }
-  return `${trimmed.replace(/\/+$/, '')}/.well-known/openid-configuration`;
 }
 
 function parseCallbackParams(callbackUrl: string): URLSearchParams {
@@ -120,7 +110,8 @@ export class OAuthWeb extends WebPlugin implements OAuthPlugin {
       throw new Error(`OIDC discovery request failed with HTTP ${response.status}`);
     }
     const raw = (await response.json()) as Record<string, unknown>;
-    const issuer = typeof raw.issuer === 'string' ? raw.issuer : '';
+    validateDiscoveryDocument(raw, url);
+    const issuer = raw.issuer as string;
     const authorizationEndpoint = typeof raw.authorization_endpoint === 'string' ? raw.authorization_endpoint : '';
     if (!authorizationEndpoint) {
       throw new Error('OIDC discovery document is missing authorization_endpoint');

@@ -106,6 +106,10 @@ Register your redirect URI scheme on `MainActivity` inside `android/app/src/main
 - Defaults to a centered popup window (`webUsePopup: true`). Set `webUsePopup: false` for a full-page redirect flow (call `OAuth.authenticate(...)` again on your redirect route to complete the code exchange).
 - Your identity provider's discovery and token endpoints must allow CORS from your web app origin.
 
+### OIDC discovery checks
+
+On every platform, `discoveryUrl` must use `https`. The discovery document must report an `issuer` that matches the `discoveryUrl` (the URL without `/.well-known/openid-configuration`; a trailing slash is ignored), and every endpoint it lists (`authorization_endpoint`, `token_endpoint`, `end_session_endpoint`, `userinfo_endpoint`, `revocation_endpoint`, `jwks_uri`) must use `https`. Otherwise the call fails with an error and nothing is sent to the listed endpoints. If your provider reports a different issuer than the one in your URL, pass the explicit `authorizationBaseUrl` and `accessTokenEndpoint` instead of `discoveryUrl`.
+
 ## Quick Start
 
 ```typescript

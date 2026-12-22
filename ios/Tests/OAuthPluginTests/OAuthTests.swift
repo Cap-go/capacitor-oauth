@@ -81,4 +81,166 @@ class OAuthTests: XCTestCase {
         XCTAssertEqual(params["state"], "s123")
         XCTAssertEqual(params["access_token"], "tok")
     }
+
+    func testNormalizeDiscoveryURLRejectsNonHTTPS() {
+        let implementation = OAuth()
+        XCTAssertThrowsError(try implementation.normalizeDiscoveryURL("http://issuer.example.com"))
+        XCTAssertThrowsError(try implementation.normalizeDiscoveryURL("ftp://issuer.example.com"))
+        XCTAssertThrowsError(
+            try implementation.normalizeDiscoveryURL("http://issuer.example.com/.well-known/openid-configuration")
+        )
+    }
+
+    func testExpectedIssuerStripsWellKnownSuffixAndTrailingSlash() throws {
+        let implementation = OAuth()
+        XCTAssertEqual(try implementation.expectedIssuer(for: "https://issuer.example.com/"), "https://issuer.example.com")
+        XCTAssertEqual(
+            try implementation.expectedIssuer(
+                for: "https://issuer.example.com/realms/main/.well-known/openid-configuration"
+            ),
+            "https://issuer.example.com/realms/main"
+        )
+    }
+
+    func testNormalizeDiscoveryURLKeepsQueryAndAppendsSuffixToPathOnly() throws {
+        let implementation = OAuth()
+        let full = "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a"
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL("https://issuer.example.com/realms/main?tenant=a").absoluteString,
+            full
+        )
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL("https://issuer.example.com/?tenant=a").absoluteString,
+            "https://issuer.example.com/.well-known/openid-configuration?tenant=a"
+        )
+        XCTAssertEqual(try implementation.normalizeDiscoveryURL(full).absoluteString, full)
+        XCTAssertEqual(
+            try implementation.normalizeDiscoveryURL(
+                "https://issuer.example.com/realms/main/.well-known/openid-configuration/?tenant=a"
+            ).absoluteString,
+            full
+        )
+    }
+
+    func testExpectedIssuerIgnoresQuery() throws {
+        let implementation = OAuth()
+        let urls = [
+            "https://issuer.example.com/realms/main/.well-known/openid-configuration?tenant=a",
+            "https://issuer.example.com/realms/main?tenant=a"
+        ]
+        for url in urls {
+            XCTAssertEqual(try implementation.expectedIssuer(for: url), "https://issuer.example.com/realms/main")
+            try implementation.validateDiscoveryDocument(
+                discoveryDocument(issuer: "https://issuer.example.com/realms/main"),
+                discoveryUrl: url
+            )
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(
+                    discoveryDocument(issuer: "https://issuer.example.com/realms/main?tenant=a"),
+                    discoveryUrl: url
+                )
+            )
+        }
+    }
+
+    private let issuersWithInteriorSuffix = [
+        "https://issuer.example.com/tenant/.well-known/openid-configuration/realm",
+        "https://issuer.example.com/.well-known/openid-configuration/tenant",
+        "https://issuer.example.com/tenant/.well-known/openid-configuration-v2"
+    ]
+
+    func testExpectedIssuerStripsOnlyTerminalWellKnownSuffix() throws {
+        let implementation = OAuth()
+        for issuer in issuersWithInteriorSuffix {
+            let full = issuer + "/.well-known/openid-configuration"
+            XCTAssertEqual(try implementation.expectedIssuer(for: full), issuer)
+            XCTAssertEqual(try implementation.expectedIssuer(for: full + "/"), issuer)
+            XCTAssertEqual(try implementation.normalizeDiscoveryURL(issuer).absoluteString, full)
+            XCTAssertEqual(try implementation.expectedIssuer(for: issuer), issuer)
+        }
+    }
+
+    func testValidateDiscoveryDocumentAcceptsIssuerWithInteriorWellKnownSegment() throws {
+        let implementation = OAuth()
+        for issuer in issuersWithInteriorSuffix {
+            let full = issuer + "/.well-known/openid-configuration"
+            try implementation.validateDiscoveryDocument(discoveryDocument(issuer: issuer), discoveryUrl: full)
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(
+                    discoveryDocument(issuer: "https://issuer.example.com/tenant"),
+                    discoveryUrl: full
+                )
+            )
+        }
+    }
+
+    private let discoveryUrl = "https://issuer.example.com/.well-known/openid-configuration"
+
+    private func discoveryDocument(
+        issuer: String? = "https://issuer.example.com",
+        overrides: [String: Any] = [:]
+    ) -> [String: Any] {
+        var doc: [String: Any] = [
+            "authorization_endpoint": "https://issuer.example.com/authorize",
+            "token_endpoint": "https://issuer.example.com/token"
+        ]
+        if let issuer = issuer {
+            doc["issuer"] = issuer
+        }
+        for (key, value) in overrides {
+            doc[key] = value
+        }
+        return doc
+    }
+
+    func testValidateDiscoveryDocumentAcceptsMatchingIssuerAndHTTPSEndpoints() throws {
+        let implementation = OAuth()
+        try implementation.validateDiscoveryDocument(discoveryDocument(), discoveryUrl: discoveryUrl)
+        try implementation.validateDiscoveryDocument(
+            discoveryDocument(issuer: "https://issuer.example.com/"),
+            discoveryUrl: discoveryUrl
+        )
+    }
+
+    func testValidateDiscoveryDocumentRejectsIssuerMismatch() {
+        let implementation = OAuth()
+        for issuer in ["https://evil.example.com", "https://issuer.example.com/other", "http://issuer.example.com"] {
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(discoveryDocument(issuer: issuer), discoveryUrl: discoveryUrl)
+            )
+        }
+    }
+
+    func testValidateDiscoveryDocumentRejectsMissingIssuer() {
+        let implementation = OAuth()
+        XCTAssertThrowsError(
+            try implementation.validateDiscoveryDocument(discoveryDocument(issuer: nil), discoveryUrl: discoveryUrl)
+        )
+        XCTAssertThrowsError(
+            try implementation.validateDiscoveryDocument(discoveryDocument(issuer: ""), discoveryUrl: discoveryUrl)
+        )
+    }
+
+    func testValidateDiscoveryDocumentRejectsNonHTTPSEndpoints() {
+        let implementation = OAuth()
+        let badTokenEndpoints = [
+            "http://issuer.example.com/token",
+            "ftp://issuer.example.com/token",
+            "//issuer.example.com/token"
+        ]
+        for bad in badTokenEndpoints {
+            XCTAssertThrowsError(
+                try implementation.validateDiscoveryDocument(
+                    discoveryDocument(overrides: ["token_endpoint": bad]),
+                    discoveryUrl: discoveryUrl
+                )
+            )
+        }
+        XCTAssertThrowsError(
+            try implementation.validateDiscoveryDocument(
+                discoveryDocument(overrides: ["jwks_uri": "http://issuer.example.com/jwks"]),
+                discoveryUrl: discoveryUrl
+            )
+        )
+    }
 }
